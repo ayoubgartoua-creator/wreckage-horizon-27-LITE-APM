@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Wreckage Horizon | APM - Poki Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #030712;
+      font-family: 'Inter', system-ui, sans-serif; color: #f8fafc;
+    }
+    #canvas-container { position: fixed; inset: 0; z-index: 1; }
+    .glass {
+      background: rgba(9, 14, 26, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+    .apm-logo {
+      letter-spacing: 0.25em;
+      text-shadow: 0 0 28px rgba(56, 189, 248, 0.85), 0 0 60px rgba(56, 189, 248, 0.35);
+    }
+    #reticle {
+      position: fixed; width: 34px; height: 34px; pointer-events: none; z-index: 20;
+      transform: translate(-50%, -50%);
+      border: 1.5px solid rgba(56, 189, 248, 0.85);
+      border-radius: 9999px;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+    #reticle::after {
+      content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px;
+      background: #f43f5e; border-radius: 9999px; transform: translate(-50%, -50%);
+    }
+    #minimap {
+      width: 150px; height: 150px; border-radius: 12px;
+      background: rgba(2, 6, 23, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .ship-card.active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.16);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Loading Screen with APM Logo -->
+  <div id="loading-screen" class="fixed inset-0 z-50 bg-[#020617] flex flex-col items-center justify-center transition-opacity duration-700">
+    <div class="text-6xl sm:text-8xl font-black text-sky-400 apm-logo mb-3">APM</div>
+    <div class="text-xs sm:text-sm tracking-[0.35em] text-slate-400 uppercase mb-8">Interactive Space Engine</div>
+    <div class="w-64 sm:w-80 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+      <div id="load-bar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 w-0 transition-all duration-150"></div>
+    </div>
+    <div id="load-text" class="mt-3 text-xs text-slate-400">Initializing space sector and planets...</div>
+  </div>
+
+  <!-- Main Menu -->
+  <div id="main-menu" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass rounded-2xl w-full max-w-4xl p-6 sm:p-8 flex flex-col gap-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-700/60 pb-4">
+        <div>
+          <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-2">HARD SCI-FI EDITION • 10 PLANETS</span>
+          <h1 class="text-3xl sm:text-5xl font-black text-white">Wreckage Horizon</h1>
+          <p class="text-slate-400 text-sm mt-1">Defeat all 10 planet bosses to summon the massive Final Boss.</p>
+        </div>
+        <div class="text-left text-xs text-amber-300 font-bold" id="menu-highscore">High Score: 0</div>
+      </div>
+
+      <!-- Ship Selection -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button data-ship="interceptor" class="ship-card active glass rounded-xl p-4 text-left transition hover:border-sky-400/60">
+          <div class="flex justify-between items-center mb-2">
+            <span class="font-black text-white">Eagle F-9</span>
+            <span class="text-[11px] text-sky-400 font-bold">Fast Fighter</span>
+          </div>
+          <div class="space-y-1.5 text-[11px] text-slate-300">
+            <div>Speed <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-sky-400 rounded w-[92%]"></div></div></div>
+            <div>Shield <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-emerald-400 rounded w-[68%]"></div></div></div>
+            <div>Firepower <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-amber-400 rounded w-[78%]"></div></div></div>
+          </div>
+        </button>
+
+        <button data-ship="vanguard" class="ship-card glass rounded-xl p-4 text-left transition hover:border-sky-400/60">
+          <div class="flex justify-between items-center mb-2">
+            <span class="font-black text-white">Titanium Shield</span>
+            <span class="text-[11px] text-emerald-400 font-bold">Heavy</span>
+          </div>
+          <div class="space-y-1.5 text-[11px] text-slate-300">
+            <div>Speed <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-sky-400 rounded w-[66%]"></div></div></div>
+            <div>Shield <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-emerald-400 rounded w-[96%]"></div></div></div>
+            <div>Firepower <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-amber-400 rounded w-[85%]"></div></div></div>
+          </div>
+        </button>
+
+        <button data-ship="phantom" class="ship-card glass rounded-xl p-4 text-left transition hover:border-sky-400/60">
+          <div class="flex justify-between items-center mb-2">
+            <span class="font-black text-white">Phantom X-7</span>
+            <span class="text-[11px] text-rose-400 font-bold">Assault</span>
+          </div>
+          <div class="space-y-1.5 text-[11px] text-slate-300">
+            <div>Speed <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-sky-400 rounded w-[84%]"></div></div></div>
+            <div>Shield <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-emerald-400 rounded w-[74%]"></div></div></div>
+            <div>Firepower <div class="w-full h-1.5 bg-slate-800 rounded mt-0.5"><div class="h-full bg-amber-400 rounded w-[96%]"></div></div></div>
+          </div>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <button id="btn-download" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-bold text-slate-200 transition">
+          Download Standalone (.html)
+      <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
+        <button id="btn-start" class="px-8 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-base shadow-lg shadow-sky-500/25 transition">
+          Launch into Space
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aiming Reticle -->
+  <div id="reticle" class="hidden"></div>
+
+  <!-- Tactical HUD -->
+  <div id="hud" class="fixed inset-0 z-30 pointer-events-none hidden p-4 flex flex-col justify-between">
+    <div class="flex items-start justify-between gap-3">
+      <div class="glass rounded-xl px-4 py-3 min-w-[210px]">
+        <div class="text-xs text-slate-400 font-bold" id="hud-mode-label">Deep Space</div>
+        <div class="text-lg font-black text-white">Planets: <span id="hud-planets" class="text-sky-400">0/10</span></div>
+        <div class="text-xs text-amber-300 font-bold" id="hud-score">Score: 0</div>
+        <div class="text-[11px] text-emerald-300 font-bold mt-0.5" id="hud-level">Level 1 • Best: 0</div>
+      </div>
+
+      <div class="flex flex-col items-end gap-2">
+        <canvas id="minimap" width="150" height="150"></canvas>
+        <div id="hud-prompt" class="hidden glass rounded-lg px-3 py-1.5 text-xs font-bold text-amber-300 border-amber-400/40"></div>
+      </div>
+    </div>
+
+    <!-- Boss Health Bar -->
+    <div id="boss-bar-wrap" class="hidden self-center w-full max-w-lg glass rounded-xl px-4 py-2 border-rose-500/40">
+      <div class="flex justify-between text-xs font-bold text-rose-300 mb-1">
+        <span id="boss-name">Planet Boss</span>
+        <span id="boss-hp-text">100%</span>
+      </div>
+      <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden">
+        <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-orange-400 w-full transition-all duration-100"></div>
+      </div>
+    </div>
+
+    <div class="flex items-end justify-between gap-3">
+      <div class="glass rounded-xl px-4 py-3 w-64 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11px] font-bold text-emerald-300"><span>Shield</span><span id="hp-val">100/100</span></div>
+          <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div id="hp-bar" class="h-full bg-emerald-400 w-full transition-all duration-100"></div></div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] font-bold text-amber-300"><span>Weapon Heat</span><span id="heat-val">0%</span></div>
+          <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden"><div id="heat-bar" class="h-full bg-amber-400 w-0 transition-all duration-75"></div></div>
+        </div>
+      </div>
+
+      <div class="glass rounded-xl px-4 py-2 text-[11px] text-slate-300 hidden md:flex items-center gap-3">
+        <span><b class="text-sky-300">W/S</b> Move</span>
+        <span><b class="text-sky-300">A/Q</b> Up/Down</span>
+        <span><b class="text-sky-300">Mouse</b> 360° & Aim</span>
+        <span><b class="text-sky-300">Click</b> Fire</span>
+        <span><b class="text-sky-300">Space</b> Land/Launch</span>
+        <span><b class="text-sky-300">R</b> Missile</span>
+        <span><b class="text-sky-300">F</b> EMP</span>
+        <span><b class="text-sky-300">T</b> Warp</span>
+        <span><b class="text-sky-300">M</b> Audio</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-40 hidden glass px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-sky-200 border-sky-400/40"></div>
+
+  <!-- End Screen -->
+  <div id="end-screen" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+      <h2 id="end-title" class="text-3xl font-black text-white">Battle Over</h2>
+      <p id="end-desc" class="text-sm text-slate-300"></p>
+      <button onclick="location.reload()" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    // ===================== POKI SDK WRAPPER =====================
+    const PokiBridge = {
+      ready: false,
+      mutedByAd: false,
+      init() {
+        return new Promise(resolve => {
+          if (typeof PokiSDK === "undefined") return resolve();
+          PokiSDK.init().then(() => {
+            this.ready = true;
+            PokiSDK.setDebug(false);
+            resolve();
+          }).catch(() => resolve());
+        });
+      },
+      gameLoadingFinished() {
+        if (this.ready && typeof PokiSDK !== "undefined") PokiSDK.gameLoadingFinished();
+      },
+      gameplayStart() {
+        if (this.ready && typeof PokiSDK !== "undefined") PokiSDK.gameplayStart();
+      },
+      gameplayStop() {
+        if (this.ready && typeof PokiSDK !== "undefined") PokiSDK.gameplayStop();
+      },
+      commercialBreak(onDone) {
+        if (!this.ready || typeof PokiSDK === "undefined") return onDone && onDone();
+        this.mutedByAd = true;
+        PokiSDK.commercialBreak().then(() => {
+          this.mutedByAd = false;
+          if (onDone) onDone();
+        }).catch(() => {
+          this.mutedByAd = false;
+          if (onDone) onDone();
+        });
+      }
+    };
+
+    // ===================== 1. CONFIG & STATE =====================
+    const SHIP_CONFIGS = {
+      interceptor: { name: "Eagle F-9", speed: 68, maxHp: 110, dmg: 18, fireRate: 0.11, color: 0x64748b, accent: 0x38bdf8 },
+      vanguard:    { name: "Titanium Shield", speed: 50, maxHp: 165, dmg: 22, fireRate: 0.13, color: 0x475569, accent: 0x10b981 },
+      phantom:     { name: "Phantom X-7", speed: 62, maxHp: 120, dmg: 26, fireRate: 0.09, color: 0x334155, accent: 0xf43f5e }
+    };
+
+    const LANDABLE_PLANETS_DATA = [
+      { id: 1, name: "Rust Moon", color: 0x9a3412, atmo: 0xf97316, x: 180, y: 12, z: -260, r: 24, bossHp: 220 },
+      { id: 2, name: "Plasma World", color: 0x1d4ed8, atmo: 0x38bdf8, x: -310, y: -20, z: -380, r: 28, bossHp: 260 },
+      { id: 3, name: "Void Sphere", color: 0x4c1d95, atmo: 0xa855f7, x: 420, y: 30, z: -560, r: 26, bossHp: 290 },
+      { id: 4, name: "Ice Planet", color: 0x0e7490, atmo: 0x67e8f9, x: -490, y: 18, z: -720, r: 30, bossHp: 320 },
+      { id: 5, name: "Magma Core", color: 0x7f1d1d, atmo: 0xef4444, x: 120, y: -35, z: -900, r: 27, bossHp: 350 },
+      { id: 6, name: "Emerald Prime", color: 0x065f46, atmo: 0x10b981, x: 640, y: -15, z: -220, r: 29, bossHp: 380 },
+      { id: 7, name: "Dune Sector", color: 0x92400e, atmo: 0xfbbf24, x: -680, y: 40, z: -180, r: 25, bossHp: 400 },
+      { id: 8, name: "Crystal Nova", color: 0x312e81, atmo: 0x818cf8, x: 520, y: 55, z: 360, r: 27, bossHp: 430 },
+      { id: 9, name: "Thunder Rim", color: 0x334155, atmo: 0x94a3b8, x: -540, y: -25, z: 420, r: 31, bossHp: 460 },
+      { id: 10, name: "Dead Sun", color: 0x1e293b, atmo: 0xf43f5e, x: 0, y: 45, z: 740, r: 35, bossHp: 520 }
+    ];
+
+    let selectedShipKey = "interceptor";
+    let gameStarted = false, gameOver = false;
+    let playMode = "space"; // "space" | "planet"
+    let currentPlanet = null;
+    const defeatedPlanets = new Set();
+
+    let hp = 110, maxHp = 110, heat = 0, score = 0;
+    let xp = 0, level = 1, combo = 0, comboTimer = 0;
+    let highScore = Number(localStorage.getItem("apm_wh_highscore") || 0);
+    let soundEnabled = true;
+    let lastDamageTime = 0;
+    let fireCooldown = 0, missileCooldown = 0, empCooldown = 0;
+    let isMouseDown = false;
+    let finalBossSpawned = false, finalBoss = null;
+
+    const keys = {};
+    const mouse = new THREE.Vector2(0, 0);
+    const screenMouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    let shipYaw = 0, shipPitch = 0;
+
+    // ===================== 2. THREE.JS SETUP =====================
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x030712, 0.00055);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 3500);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const spaceGroup = new THREE.Group();
+    const planetGroup = new THREE.Group();
+    planetGroup.visible = false;
+    scene.add(spaceGroup, planetGroup);
+
+    const hemiLight = new THREE.HemisphereLight(0xcbd5e1, 0x0f172a, 0.9);
+    const dirLight = new THREE.DirectionalLight(0xe2e8f0, 1.5);
+    dirLight.position.set(120, 180, 100);
+    scene.add(hemiLight, dirLight);
+
+    // النجوم الخلفية
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = 2600;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 2800;
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    spaceGroup.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.5 })));
+
+    // ===================== 3. BUILDERS =====================
+    function createPlanetTexture(hexColor) {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext("2d");
+      const base = "#" + hexColor.toString(16).padStart(6, "0");
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 256, 128);
+      for (let i = 0; i < 45; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.22)";
+        ctx.beginPath();
+        ctx.arc(Math.random() * 256, Math.random() * 128, Math.random() * 18 + 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Export procedural canvas textures as WebP data URLs when needed
+    function exportCanvasAsWebP(canvas, quality = 0.85) {
+      try {
+        return canvas.toDataURL("image/webp", quality);
+      } catch (_) {
+        return canvas.toDataURL("image/png");
+      }
+    }
+
+    // Generate high-resolution planet WebP (~5 MiB target) and trigger download
+    function exportPlanetTextureAs5MiBWebP(planetData) {
+      const c = document.createElement("canvas");
+      c.width = 4096;
+      c.height = 2048;
+      const ctx = c.getContext("2d");
+      const base = "#" + planetData.color.toString(16).padStart(6, "0");
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      // Dense procedural noise so WebP compression doesn't collapse to a few KB
+      for (let i = 0; i < 18000; i++) {
+        const x = Math.random() * c.width;
+        const y = Math.random() * c.height;
+        const r = Math.random() * 24 + 2;
+        ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.14)";
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const targetBytes = 5 * 1024 * 1024;
+      let low = 0.35, high = 0.99, bestUrl = c.toDataURL("image/webp", 0.92);
+
+      for (let step = 0; step < 6; step++) {
+        const mid = (low + high) / 2;
+        const url = c.toDataURL("image/webp", mid);
+        const approxBytes = Math.floor((url.split(",")[1]?.length || 0) * 0.75);
+        bestUrl = url;
+        if (approxBytes < targetBytes) low = mid;
+        else high = mid;
+      }
+
+      const a = document.createElement("a");
+      a.href = bestUrl;
+      a.download = `${planetData.name.toLowerCase().replace(/\s+/g, "_")}_5mib.webp`;
+      a.click();
+    }
+
+    const landablePlanets = [];
+    LANDABLE_PLANETS_DATA.forEach(p => {
+      const group = new THREE.Group();
+      group.position.set(p.x, p.y, p.z);
+
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(p.r, 32, 32),
+        new THREE.MeshStandardMaterial({ map: createPlanetTexture(p.color), roughness: 0.78, metalness: 0.15 })
+      );
+      group.add(core);
+
+      // غلاف جوي متوهج (Fresnel Glow)
+      const atmoMat = new THREE.ShaderMaterial({
+        uniforms: { glowColor: { value: new THREE.Color(p.atmo) } },
+        vertexShader: `varying vec3 vNormal; void main(){ vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `uniform vec3 glowColor; varying vec3 vNormal; void main(){ float i = pow(0.68 - dot(vNormal, vec3(0,0,1.0)), 3.0); gl_FragColor = vec4(glowColor, i * 0.9); }`,
+        blending: THREE.AdditiveBlending,
+        side: THREE.BackSide,
+        transparent: true
+      });
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(p.r * 1.18, 24, 24), atmoMat));
+
+      if (p.id % 2 === 0) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(p.r * 1.35, p.r * 1.75, 48),
+          new THREE.MeshBasicMaterial({ color: p.atmo, side: THREE.DoubleSide, transparent: true, opacity: 0.28 })
+        );
+        ring.rotation.x = Math.PI / 2.2;
+        group.add(ring);
+      }
+
+      spaceGroup.add(group);
+      landablePlanets.push({ data: p, mesh: group, defeated: false });
+    });
+
+    // سفينة اللاعب (هيكل تيتانيوم مطفي مع أجنحة ومدافع مزدوجة)
+    let playerShip = new THREE.Group();
+    spaceGroup.add(playerShip);
+
+    function buildPlayerShip(shipKey) {
+      while (playerShip.children.length > 0) {
+        playerShip.remove(playerShip.children[0]);
+      }
+      const cfg = SHIP_CONFIGS[shipKey] || SHIP_CONFIGS.interceptor;
+      const hullMat = new THREE.MeshStandardMaterial({ color: cfg.color, metalness: 0.8, roughness: 0.28 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.22 });
+      const glowMat = new THREE.MeshStandardMaterial({ color: cfg.accent, emissive: cfg.accent, emissiveIntensity: 0.95 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 6.2), hullMat);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 4), hullMat);
+      nose.rotation.x = -Math.PI / 2;
+      nose.rotation.z = Math.PI / 4;
+      nose.position.z = -4.6;
+
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.72, 2.4), glowMat);
+      cockpit.position.set(0, 0.72, -1.2);
+
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 2.8), hullMat);
+      wingL.position.set(-3.4, -0.05, 0.5);
+      const wingR = wingL.clone();
+      wingR.position.x = 3.4;
+
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.8, 1.8), darkMat);
+      tailL.position.set(-1.6, 0.9, 2.2);
+      const tailR = tailL.clone();
+      tailR.position.x = 1.6;
+
+      const cannonL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 8), darkMat);
+      cannonL.rotation.x = Math.PI / 2;
+      cannonL.position.set(-2.8, -0.25, -1.2);
+      const cannonR = cannonL.clone();
+      cannonR.position.x = 2.8;
+
+      const engineL = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.8, 12), glowMat);
+      engineL.rotation.x = Math.PI / 2;
+      engineL.position.set(-0.7, 0, 3.3);
+      const engineR = engineL.clone();
+      engineR.position.x = 0.7;
+
+      playerShip.add(body, nose, cockpit, wingL, wingR, tailL, tailR, cannonL, cannonR, engineL, engineR);
+    }
+    buildPlayerShip(selectedShipKey);
+
+    // شخصية اللاعب على الكوكب (محسّنة بتفاصيل درع قتالي كاملة)
+    const playerChar = new THREE.Group();
+    const charArmorMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.28 });
+    const charDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.88, roughness: 0.22 });
+    const charGlowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.1 });
+
+    // الجذع ودرع الصدر
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.58, 0.86), charArmorMat);
+    torso.position.y = 2.0;
+
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.92, 0.28), charDarkMat);
+    chestPlate.position.set(0, 2.12, -0.46);
+
+    const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), charGlowMat);
+    chestCore.position.set(0, 2.14, -0.62);
+
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 0.9), charDarkMat);
+    belt.position.y = 1.24;
+
+    // الخوذة والقناع
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.8, 0.82), charArmorMat);
+    head.position.y = 3.22;
+
+    const helmetCrest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.92), charDarkMat);
+    helmetCrest.position.set(0, 3.64, 0.02);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.16), charGlowMat);
+    visor.position.set(0, 3.22, -0.4);
+
+    // الكتفين والذراعين
+    const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.54, 0.92), charDarkMat);
+    shoulderL.position.set(-0.98, 2.54, 0);
+    const shoulderR = shoulderL.clone();
+    shoulderR.position.x = 0.98;
+
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.22, 0.44), charArmorMat);
+    armL.position.set(-1.02, 1.72, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.22, 0.44), charArmorMat);
+    armR.position.set(1.02, 1.76, -0.22);
+    armR.rotation.x = 0.42;
+
+    // سلاح البلازما المحسّن
+    const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 1.85), charDarkMat);
+    gunBody.position.set(1.02, 1.66, -1.05);
+    const gunScope = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.6), charArmorMat);
+    gunScope.position.set(1.02, 1.9, -0.95);
+    const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.05, 8), charGlowMat);
+    gunBarrel.rotation.x = Math.PI / 2;
+    gunBarrel.position.set(1.02, 1.68, -2.02);
+
+    // الساقين وواقيات الركبة
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.18, 0.58), charDarkMat);
+    legL.position.set(-0.38, 0.6, 0);
+    const legR = legL.clone();
+    legR.position.x = 0.38;
+
+    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.22), charArmorMat);
+    kneeL.position.set(-0.38, 0.72, -0.3);
+    const kneeR = kneeL.clone();
+    kneeR.position.x = 0.38;
+
+    // الحقيبة النفاثة المزدوجة
+    const jetpack = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.18, 0.48), charDarkMat);
+    jetpack.position.set(0, 2.04, 0.58);
+    const jetWingL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.75), charArmorMat);
+    jetWingL.position.set(-0.72, 2.38, 0.72);
+    jetWingL.rotation.z = 0.25;
+    const jetWingR = jetWingL.clone();
+    jetWingR.position.x = 0.72;
+    jetWingR.rotation.z = -0.25;
+
+    const jetGlowL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.3, 10), charGlowMat);
+    jetGlowL.position.set(-0.28, 1.35, 0.58);
+    const jetGlowR = jetGlowL.clone();
+    jetGlowR.position.x = 0.28;
+
+    playerChar.add(
+      torso, chestPlate, chestCore, belt, head, helmetCrest, visor,
+      shoulderL, shoulderR, armL, armR, gunBody, gunScope, gunBarrel,
+      legL, legR, kneeL, kneeR, jetpack, jetWingL, jetWingR, jetGlowL, jetGlowR
+    );
+    planetGroup.add(playerChar);
+
+    // أرضية الكوكب
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(120, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    planetGroup.add(ground);
+
+    let planetBossMesh = null, planetBossHp = 0, planetBossMaxHp = 0;
+
+    // ===================== 4. AUDIO & FX =====================
+    let audioCtx = null;
+    function playSfx(freq = 420, dur = 0.08, type = "sawtooth", vol = 0.04) {
+      if (!soundEnabled || PokiBridge.mutedByAd) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.35), audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    const shockwaves = [];
+    function spawnExplosion(pos, color = 0xf59e0b, scale = 1, targetGroup = spaceGroup) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.6, 1.2, 24),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.position.copy(pos);
+      ring.lookAt(camera.position);
+      targetGroup.add(ring);
+      shockwaves.push({ mesh: ring, target: targetGroup, age: 0, maxAge: 0.45, scale });
+    }
+
+    function addXpAndScore(baseScore, baseXp) {
+      combo += 1;
+      comboTimer = 4.0;
+      const mult = Math.min(4, 1 + Math.floor(combo / 3));
+      score += baseScore * mult;
+      xp += baseXp;
+      if (score > highScore) {
+        highScore = score;
+        try { localStorage.setItem("apm_wh_highscore", String(highScore)); } catch (_) {}
+      }
+      const need = level * 120;
+      if (xp >= need) {
+        xp -= need;
+        level += 1;
+        maxHp += 15;
+        hp = Math.min(maxHp, hp + 35);
+        showToast(`Level Up! Level ${level} (+15 Shield)`);
+        playSfx(760, 0.25, "triangle", 0.06);
+      }
+    }
+
+    // ===================== 5. COMBAT & ENTITIES =====================
+    const enemies = [];
+    const bullets = [];
+    const raycaster = new THREE.Raycaster();
+
+    function spawnEnemy() {
+      if (playMode !== "space" || enemies.length >= 10) return;
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.6, 0),
+        new THREE.MeshStandardMaterial({ color: 0x334155, emissive: 0x991b1b, emissiveIntensity: 0.45, metalness: 0.8, roughness: 0.25 })
+      );
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 120 + Math.random() * 140;
+      mesh.position.set(playerShip.position.x + Math.cos(ang) * dist, playerShip.position.y + (Math.random() - 0.5) * 40, playerShip.position.z + Math.sin(ang) * dist);
+      spaceGroup.add(mesh);
+      enemies.push({ mesh, hp: 55 + level * 6, fireTimer: 1.5 + Math.random() * 2 });
+    }
+
+    function spawnFinalBoss() {
+      if (finalBossSpawned) return;
+      finalBossSpawned = true;
+      landablePlanets.forEach(p => p.mesh.visible = false);
+
+      const grp = new THREE.Group();
+      const bHullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9, roughness: 0.24 });
+      const bDarkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.95, roughness: 0.18 });
+      const bCoreMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 1.0 });
+
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(14, 1), bCoreMat);
+      const hullShell = new THREE.Mesh(new THREE.BoxGeometry(24, 16, 26), bHullMat);
+      hullShell.position.z = 2;
+
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 16), bDarkMat);
+      wingL.position.set(-26, 0, 2);
+      wingL.rotation.z = 0.18;
+      const wingR = wingL.clone();
+      wingR.position.x = 26;
+      wingR.rotation.z = -0.18;
+
+      const cannonL = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.8, 22, 12), bDarkMat);
+      cannonL.rotation.x = Math.PI / 2;
+      cannonL.position.set(-34, -1.5, -10);
+      const cannonR = cannonL.clone();
+      cannonR.position.x = 34;
+
+      const halo1 = new THREE.Mesh(new THREE.TorusGeometry(28, 1.4, 12, 48), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      const halo2 = new THREE.Mesh(new THREE.TorusGeometry(24, 0.9, 10, 48), new THREE.MeshBasicMaterial({ color: 0xfb7185 }));
+      halo2.rotation.x = Math.PI / 2;
+
+      grp.add(core, hullShell, wingL, wingR, cannonL, cannonR, halo1, halo2);
+      grp.position.set(playerShip.position.x, playerShip.position.y, playerShip.position.z - 160);
+      spaceGroup.add(grp);
+      finalBoss = { mesh: grp, hp: 2200, maxHp: 2200, fireTimer: 1.2 };
+      showToast("All planet bosses defeated! The Final Boss has arrived!");
+      playSfx(120, 0.7, "sawtooth", 0.09);
+    }
+
+    function shoot() {
+      if (fireCooldown > 0 || heat >= 98) return;
+      const cfg = SHIP_CONFIGS[selectedShipKey];
+      fireCooldown = cfg.fireRate;
+      heat = Math.min(100, heat + 6.5);
+      playSfx(520, 0.06, "sawtooth", 0.03);
+
+      raycaster.setFromCamera(mouse, camera);
+      const aimPoint = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(220));
+
+      if (playMode === "space") {
+        [-2.8, 2.8].forEach(offset => {
+          const origin = new THREE.Vector3(offset, 0, -1.5).applyQuaternion(playerShip.quaternion).add(playerShip.position);
+          const dir = aimPoint.clone().sub(origin).normalize();
+          const b = new THREE.Mesh(
+            new THREE.BoxGeometry(0.28, 0.28, 2.2),
+            new THREE.MeshBasicMaterial({ color: cfg.accent })
+          );
+          b.position.copy(origin);
+          b.lookAt(aimPoint);
+          spaceGroup.add(b);
+          bullets.push({ mesh: b, target: spaceGroup, vel: dir.multiplyScalar(230), dmg: cfg.dmg + level * 2, life: 2.2, fromPlayer: true });
+        });
+      } else {
+        const origin = playerChar.position.clone().add(new THREE.Vector3(0, 1.8, 0));
+        const dir = planetBossMesh ? planetBossMesh.position.clone().sub(origin).normalize() : new THREE.Vector3(0, 0, -1);
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        b.position.copy(origin);
+        planetGroup.add(b);
+        bullets.push({ mesh: b, target: planetGroup, vel: dir.multiplyScalar(110), dmg: cfg.dmg + level * 4, life: 2.0, fromPlayer: true });
+      }
+    }
+
+    function fireHomingMissile() {
+      if (playMode !== "space" || missileCooldown > 0) return;
+      let targetObj = finalBoss ? finalBoss.mesh : null;
+      if (!targetObj && enemies.length > 0) {
+        let bestD = Infinity;
+        enemies.forEach(en => {
+          const d = en.mesh.position.distanceTo(playerShip.position);
+          if (d < bestD) { bestD = d; targetObj = en.mesh; }
+        });
+      }
+      if (!targetObj) return showToast("No nearby target for missile!");
+      missileCooldown = 3.5;
+      playSfx(240, 0.22, "sawtooth", 0.06);
+      const m = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      m.position.copy(playerShip.position);
+      spaceGroup.add(m);
+      bullets.push({
+        mesh: m, target: spaceGroup,
+        vel: new THREE.Vector3(0, 0, -1).applyQuaternion(playerShip.quaternion).multiplyScalar(120),
+        dmg: 70 + level * 6, life: 4.5, fromPlayer: true, homingTarget: targetObj
+      });
+      showToast("Homing missile launched!");
+    }
+
+    function triggerEmpPulse() {
+      if (empCooldown > 0) return;
+      empCooldown = 7.0;
+      const center = playMode === "space" ? playerShip.position : playerChar.position;
+      spawnExplosion(center, 0x38bdf8, 6, playMode === "space" ? spaceGroup : planetGroup);
+      playSfx(520, 0.3, "sine", 0.08);
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        if (!bullets[i].fromPlayer && bullets[i].mesh.position.distanceTo(center) < 65) {
+          bullets[i].target.remove(bullets[i].mesh);
+          bullets.splice(i, 1);
+        }
+      }
+      showToast("EMP defensive pulse activated!");
+    }
+
+    function warpToNearestPlanet() {
+      if (playMode !== "space" || finalBossSpawned) return;
+      let nearest = null, bestD = Infinity;
+      landablePlanets.forEach(p => {
+        if (!p.defeated) {
+          const d = p.mesh.position.distanceTo(playerShip.position);
+          if (d < bestD) { bestD = d; nearest = p; }
+        }
+      });
+      if (!nearest) return;
+      playerShip.position.copy(nearest.mesh.position).add(new THREE.Vector3(0, 0, nearest.data.r + 36));
+      showToast(`Warped to ${nearest.data.name}!`);
+      playSfx(680, 0.25, "sine", 0.06);
+    }
+
+    function enterPlanet(p) {
+      playMode = "planet";
+      currentPlanet = p;
+      spaceGroup.visible = false;
+      planetGroup.visible = true;
+      playerChar.position.set(0, 0, 22);
+      ground.material.color.setHex(p.data.color);
+      if (planetBossMesh) planetGroup.remove(planetBossMesh);
+      if (!p.defeated) {
+        const bGroup = new THREE.Group();
+        const bMetal = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 });
+        const bDark = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.2 });
+        const bGlow = new THREE.MeshStandardMaterial({ color: p.data.atmo, emissive: p.data.atmo, emissiveIntensity: 0.9 });
+
+        const bTorso = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.8, 3.6), bMetal);
+        bTorso.position.y = 4.6;
+        const bCore = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 16), bGlow);
+        bCore.position.set(0, 4.9, 1.85);
+        const bHead = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), bDark);
+        bHead.position.y = 8.4;
+        const bVisor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.6, 0.35), bGlow);
+        bVisor.position.set(0, 8.5, 1.32);
+
+        const bShL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 3.8), bDark);
+        bShL.position.set(-3.8, 6.4, 0);
+        const bShR = bShL.clone();
+        bShR.position.x = 3.8;
+
+        const bLegL = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.2, 2.2), bDark);
+        bLegL.position.set(-1.5, 1.6, 0);
+        const bLegR = bLegL.clone();
+        bLegR.position.x = 1.5;
+
+        const bCannon = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.8, 5.5, 10), bDark);
+        bCannon.rotation.x = Math.PI / 2;
+        bCannon.position.set(3.8, 4.6, 2.6);
+
+        bGroup.add(bTorso, bCore, bHead, bVisor, bShL, bShR, bLegL, bLegR, bCannon);
+        bGroup.position.set(0, 0, -22);
+        planetGroup.add(bGroup);
+        planetBossMesh = bGroup;
+        planetBossHp = p.data.bossHp;
+        planetBossMaxHp = p.data.bossHp;
+      } else {
+        planetBossMesh = null;
+      }
+      showToast(`Landed on ${p.data.name} - Press Space to launch`);
+    }
+
+    function exitPlanet() {
+      playMode = "space";
+      planetGroup.visible = false;
+      spaceGroup.visible = true;
+      document.getElementById("boss-bar-wrap").classList.add("hidden");
+      if (defeatedPlanets.size >= LANDABLE_PLANETS_DATA.length && !finalBossSpawned) {
+        spawnFinalBoss();
+      }
+      currentPlanet = null;
+    }
+
+    // ===================== 6. HUD & MINIMAP =====================
+    const mmCtx = document.getElementById("minimap").getContext("2d");
+    function drawMinimap() {
+      mmCtx.clearRect(0, 0, 150, 150);
+      const cx = 75, cy = 75, scale = 0.085;
+      mmCtx.fillStyle = "rgba(56,189,248,0.12)";
+      mmCtx.beginPath(); mmCtx.arc(cx, cy, 68, 0, Math.PI * 2); mmCtx.fill();
+
+      landablePlanets.forEach(p => {
+        if (p.defeated || finalBossSpawned) return;
+        const dx = (p.mesh.position.x - playerShip.position.x) * scale;
+        const dz = (p.mesh.position.z - playerShip.position.z) * scale;
+        if (Math.hypot(dx, dz) < 66) {
+          mmCtx.fillStyle = "#38bdf8";
+          mmCtx.beginPath(); mmCtx.arc(cx + dx, cy + dz, 3.2, 0, Math.PI * 2); mmCtx.fill();
+        }
+      });
+
+      if (finalBoss) {
+        const dx = (finalBoss.mesh.position.x - playerShip.position.x) * scale;
+        const dz = (finalBoss.mesh.position.z - playerShip.position.z) * scale;
+        mmCtx.fillStyle = "#f43f5e";
+        mmCtx.beginPath(); mmCtx.arc(cx + dx, cy + dz, 5, 0, Math.PI * 2); mmCtx.fill();
+      }
+
+      mmCtx.fillStyle = "#10b981";
+      mmCtx.beginPath(); mmCtx.arc(cx, cy, 3.5, 0, Math.PI * 2); mmCtx.fill();
+    }
+
+    function updateHUD() {
+      document.getElementById("hud-mode-label").textContent = playMode === "space" ? "Deep Space" : `${currentPlanet ? currentPlanet.data.name : ""} Surface`;
+      document.getElementById("hud-planets").textContent = `${defeatedPlanets.size}/${LANDABLE_PLANETS_DATA.length}`;
+      document.getElementById("hud-score").textContent = `Score: ${score}` + (combo >= 3 ? ` (x${Math.min(4, 1 + Math.floor(combo / 3))})` : "");
+      document.getElementById("hud-level").textContent = `Level ${level} • Best: ${highScore}`;
+      document.getElementById("hp-val").textContent = `${Math.max(0, Math.round(hp))}/${maxHp}`;
+      document.getElementById("hp-bar").style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
+      document.getElementById("heat-val").textContent = `${Math.round(heat)}%`;
+      document.getElementById("heat-bar").style.width = `${heat}%`;
+
+      const bossWrap = document.getElementById("boss-bar-wrap");
+      if (playMode === "planet" && planetBossMesh && currentPlanet && !currentPlanet.defeated) {
+        bossWrap.classList.remove("hidden");
+        document.getElementById("boss-name").textContent = `${currentPlanet.data.name} Boss`;
+        const pct = Math.max(0, (planetBossHp / planetBossMaxHp) * 100);
+        document.getElementById("boss-hp-text").textContent = `${Math.round(pct)}%`;
+        document.getElementById("boss-hp-bar").style.width = `${pct}%`;
+      } else if (finalBoss) {
+        bossWrap.classList.remove("hidden");
+        document.getElementById("boss-name").textContent = "Final Boss";
+        const pct = Math.max(0, (finalBoss.hp / finalBoss.maxHp) * 100);
+        document.getElementById("boss-hp-text").textContent = `${Math.round(pct)}%`;
+        document.getElementById("boss-hp-bar").style.width = `${pct}%`;
+      } else {
+        bossWrap.classList.add("hidden");
+      }
+
+      drawMinimap();
+    }
+
+    // ===================== 7. EVENTS =====================
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      screenMouse.x = e.clientX;
+      screenMouse.y = e.clientY;
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      const ret = document.getElementById("reticle");
+      ret.style.left = `${e.clientX}px`;
+      ret.style.top = `${e.clientY}px`;
+    });
+
+    window.addEventListener("mousedown", () => { if (gameStarted && !gameOver) { isMouseDown = true; shoot(); } });
+    window.addEventListener("mouseup", () => { isMouseDown = false; });
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (!gameStarted || gameOver) return;
+      if (e.code === "KeyT") warpToNearestPlanet();
+      if (e.code === "KeyR") fireHomingMissile();
+      if (e.code === "KeyF") triggerEmpPulse();
+      if (e.code === "KeyM") { soundEnabled = !soundEnabled; showToast(soundEnabled ? "Audio Enabled" : "Audio Muted"); }
+      if (e.code === "Space" || e.code === "KeyE") {
+        if (playMode === "space") {
+          const near = landablePlanets.find(p => !p.defeated && p.mesh.position.distanceTo(playerShip.position) < p.data.r + 45);
+          if (near) enterPlanet(near);
+        } else {
+          exitPlanet();
+        }
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    document.querySelectorAll(".ship-card").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".ship-card").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedShipKey = btn.dataset.ship;
+        buildPlayerShip(selectedShipKey);
+      });
+    });
+
+    document.getElementById("btn-start").addEventListener("click", () => {
+      const launchGame = () => {
+        const cfg = SHIP_CONFIGS[selectedShipKey];
+        maxHp = cfg.maxHp; hp = maxHp;
+        buildPlayerShip(selectedShipKey);
+        document.getElementById("main-menu").classList.add("hidden");
+        document.getElementById("hud").classList.remove("hidden");
+        document.getElementById("reticle").classList.remove("hidden");
+        gameStarted = true;
+        PokiBridge.gameplayStart();
+        for (let i = 0; i < 6; i++) spawnEnemy();
+        showToast("Launched! Press T to warp to the nearest planet.");
+      };
+      PokiBridge.commercialBreak(launchGame);
+    });
+
+    // ===================== 8. MAIN LOOP =====================
+    const clock = new THREE.Clock();
+    function endGame(victory) {
+      gameOver = true;
+      PokiBridge.gameplayStop();
+      document.getElementById("end-screen").classList.remove("hidden");
+      document.getElementById("end-screen").classList.add("flex");
+      document.getElementById("end-title").textContent = victory ? "Legendary Victory!" : "Ship Destroyed";
+      document.getElementById("end-desc").textContent = victory ? `You defeated every boss! Score: ${score}` : `Score: ${score} • Planets cleared: ${defeatedPlanets.size}/10.`;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+
+      if (!gameStarted) {
+        playerShip.rotation.y += dt * 0.35;
+        camera.position.set(0, 6, 16);
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (gameOver) {
+        renderer.render(scene, camera);
+        return;
+      }
+
+      fireCooldown = Math.max(0, fireCooldown - dt);
+      missileCooldown = Math.max(0, missileCooldown - dt);
+      empCooldown = Math.max(0, empCooldown - dt);
+      heat = Math.max(0, heat - dt * 28);
+      if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
+      if (isMouseDown) shoot();
+      if (performance.now() - lastDamageTime > 4500 && hp < maxHp) hp = Math.min(maxHp, hp + dt * 5);
+
+      if (playMode === "space") {
+        // دوران 360° بالمؤشر
+        if (Math.abs(mouse.x) > 0.08) shipYaw -= mouse.x * dt * 2.1;
+        shipPitch = THREE.MathUtils.lerp(shipPitch, mouse.y * 0.45, dt * 4);
+        playerShip.rotation.order = "YXZ";
+        playerShip.rotation.y = shipYaw;
+        playerShip.rotation.x = shipPitch;
+
+        const cfg = SHIP_CONFIGS[selectedShipKey];
+        const boost = (keys["ShiftLeft"] || keys["ShiftRight"]) ? 1.8 : 1;
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(playerShip.quaternion);
+        if (keys["KeyW"] || keys["ArrowUp"]) playerShip.position.addScaledVector(fwd, cfg.speed * boost * dt);
+        if (keys["KeyS"] || keys["ArrowDown"]) playerShip.position.addScaledVector(fwd, -cfg.speed * 0.6 * dt);
+        if (keys["KeyA"]) playerShip.position.y += 42 * dt;
+        if (keys["KeyQ"]) playerShip.position.y -= 42 * dt;
+
+        const camOffset = new THREE.Vector3(0, 7, 22).applyQuaternion(playerShip.quaternion);
+        camera.position.lerp(playerShip.position.clone().add(camOffset), 0.14);
+        camera.lookAt(playerShip.position.clone().addScaledVector(fwd, 35));
+
+        const near = landablePlanets.find(p => !p.defeated && p.mesh.position.distanceTo(playerShip.position) < p.data.r + 45);
+        const promptEl = document.getElementById("hud-prompt");
+        if (near) {
+          promptEl.textContent = `Press Space to land on ${near.data.name}`;
+          promptEl.classList.remove("hidden");
+        } else {
+          promptEl.classList.add("hidden");
+        }
+
+        if (enemies.length < 5 && !finalBossSpawned && Math.random() < 0.02) spawnEnemy();
+      } else {
+        const move = 24 * dt;
+        if (keys["KeyW"] || keys["ArrowUp"]) playerChar.position.z -= move;
+        if (keys["KeyS"] || keys["ArrowDown"]) playerChar.position.z += move;
+        if (keys["KeyA"] || keys["ArrowLeft"]) playerChar.position.x -= move;
+        if (keys["KeyD"] || keys["ArrowRight"]) playerChar.position.x += move;
+        camera.position.lerp(playerChar.position.clone().add(new THREE.Vector3(0, 14, 22)), 0.12);
+        camera.lookAt(playerChar.position);
+        if (planetBossMesh) planetBossMesh.rotation.y += dt * 1.4;
+      }
+
+      // تحديث الطلقات والصواريخ
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        if (b.homingTarget && b.homingTarget.parent) {
+          const desired = b.homingTarget.position.clone().sub(b.mesh.position).normalize().multiplyScalar(140);
+          b.vel.lerp(desired, 0.14);
+          b.mesh.lookAt(b.homingTarget.position);
+        }
+        b.mesh.position.addScaledVector(b.vel, dt);
+        b.life -= dt;
+        let hit = false;
+
+        if (b.fromPlayer && playMode === "space") {
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            if (b.mesh.position.distanceTo(enemies[j].mesh.position) < 4.5) {
+              enemies[j].hp -= b.dmg;
+              hit = true;
+              if (enemies[j].hp <= 0) {
+                spawnExplosion(enemies[j].mesh.position, 0xf59e0b, 1.5);
+                playSfx(160, 0.2, "square", 0.05);
+                spaceGroup.remove(enemies[j].mesh);
+                enemies.splice(j, 1);
+                addXpAndScore(100, 45);
+              }
+              break;
+            }
+          }
+          if (!hit && finalBoss && b.mesh.position.distanceTo(finalBoss.mesh.position) < 24) {
+            finalBoss.hp -= b.dmg;
+            hit = true;
+            if (finalBoss.hp <= 0) {
+              spawnExplosion(finalBoss.mesh.position, 0xf43f5e, 10);
+              endGame(true);
+            }
+          }
+        } else if (b.fromPlayer && playMode === "planet" && planetBossMesh) {
+          if (b.mesh.position.distanceTo(planetBossMesh.position) < 6.0) {
+            planetBossHp -= b.dmg;
+            hit = true;
+            if (planetBossHp <= 0) {
+              spawnExplosion(planetBossMesh.position, 0x38bdf8, 4, planetGroup);
+              planetGroup.remove(planetBossMesh);
+              planetBossMesh = null;
+              currentPlanet.defeated = true;
+              defeatedPlanets.add(currentPlanet.data.id);
+              addXpAndScore(500, 180);
+              showToast(`Defeated ${currentPlanet.data.name} Boss! Press Space to launch.`);
+            }
+          }
+        } else if (!b.fromPlayer) {
+          const targetPos = playMode === "space" ? playerShip.position : playerChar.position;
+          if (b.mesh.position.distanceTo(targetPos) < 4.0) {
+            hp -= b.dmg;
+            lastDamageTime = performance.now();
+            hit = true;
+            if (hp <= 0) endGame(false);
+          }
+        }
+
+        if (hit || b.life <= 0) {
+          b.target.remove(b.mesh);
+          bullets.splice(i, 1);
+        }
+      }
+
+      // حركة الأعداء
+      if (playMode === "space") {
+        enemies.forEach(en => {
+          en.mesh.rotation.y += dt * 1.5;
+          const toP = playerShip.position.clone().sub(en.mesh.position);
+          if (toP.length() > 38) en.mesh.position.addScaledVector(toP.normalize(), 18 * dt);
+          en.fireTimer -= dt;
+          if (en.fireTimer <= 0) {
+            en.fireTimer = 2.6;
+            const eb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+            eb.position.copy(en.mesh.position);
+            spaceGroup.add(eb);
+            bullets.push({ mesh: eb, target: spaceGroup, vel: toP.normalize().multiplyScalar(90), dmg: 10, life: 3.0, fromPlayer: false });
+          }
+        });
+        if (finalBoss) {
+          finalBoss.mesh.rotation.y += dt * 0.6;
+          finalBoss.fireTimer -= dt;
+          if (finalBoss.fireTimer <= 0) {
+            finalBoss.fireTimer = 1.4;
+            const dir = playerShip.position.clone().sub(finalBoss.mesh.position).normalize();
+            const eb = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+            eb.position.copy(finalBoss.mesh.position);
+            spaceGroup.add(eb);
+            bullets.push({ mesh: eb, target: spaceGroup, vel: dir.multiplyScalar(115), dmg: 18, life: 4.0, fromPlayer: false });
+          }
+        }
+      }
+
+      // موجات الانفجار
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const s = shockwaves[i];
+        s.age += dt;
+        const t = s.age / s.maxAge;
+        s.mesh.scale.setScalar(1 + t * 8 * s.scale);
+        s.mesh.material.opacity = Math.max(0, 1 - t);
+        if (s.age >= s.maxAge) {
+          s.target.remove(s.mesh);
+          shockwaves.splice(i, 1);
+        }
+      }
+
+      updateHUD();
+      renderer.render(scene, camera);
+    }
+
+    // ===================== 9. BOOT LOADING SCREEN =====================
+    window.onload = async function () {
+      await PokiBridge.init();
+      document.getElementById("menu-highscore").textContent = `High Score: ${highScore}`;
+      let pct = 0;
+      const bar = document.getElementById("load-bar");
+      const loader = setInterval(() => {
+        pct += 14;
+        bar.style.width = `${Math.min(100, pct)}%`;
+        if (pct >= 100) {
+          clearInterval(loader);
+          PokiBridge.gameLoadingFinished();
+          const ls = document.getElementById("loading-screen");
+          ls.style.opacity = "0";
+          setTimeout(() => {
+            ls.classList.add("hidden");
+            document.getElementById("main-menu").classList.remove("hidden");
+            document.getElementById("main-menu").classList.add("flex");
+          }, 500);
+        }
+      }, 90);
+      animate();
+    };
+  </script>
+</body>
+</html>
